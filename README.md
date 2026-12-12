@@ -1,4 +1,4 @@
-# fpc-fingerprint-fedora
+# fpcmon
 
 Perbaikan fingerprint sensor Lenovo **FPC 10a5:9800** (FPC Match-on-Host)
 di Fedora, terutama untuk login KDE Plasma (`plasmalogin`), lock screen,
@@ -23,13 +23,13 @@ Syarat: Fedora (uji di 45), KDE Plasma/plasmalogin, sensor 10a5:9800,
 akses sudo, dan internet (atau arsip `r1slm02w.zip` lokal).
 
 ```bash
-git clone https://github.com/ghaniyyrahmans/fpc-fingerprint-fedora.git
-cd fpc-fingerprint-fedora
+git clone https://github.com/ghaniyyrahmans/fpcmon.git
+cd fpcmon
 
 sudo ./install.sh                 # pasang CLI + file pendukung
-sudo fpc-fingerprint install --yes
-fpc-fingerprint enroll            # sebagai user biasa, BUKAN sudo
-fpc-fingerprint verify
+sudo fpcmon install --yes
+fpcmon enroll            # sebagai user biasa, BUKAN sudo
+fpcmon verify
 ```
 
 Setelah itu uji login (logout/login), lock/unlock, dan:
@@ -41,37 +41,38 @@ sudo -k && sudo true
 Kalau unduh resmi Lenovo gagal, pakai arsip lokal:
 
 ```bash
-sudo fpc-fingerprint install --yes --zip /path/to/r1slm02w.zip
+sudo fpcmon install --yes --zip /path/to/r1slm02w.zip
 ```
 
 Kalau hanya ingin memeriksa status tanpa mengubah apa pun:
 
 ```bash
-fpc-fingerprint doctor
+fpcmon doctor
 ```
 
 CLI juga bisa dijalankan langsung dari repo tanpa menginstal:
 
 ```bash
-sudo ./fpc-fingerprint install --yes
-./fpc-fingerprint enroll
+sudo ./fpcmon install --yes
+./fpcmon enroll
 ```
 
 `install.sh` hanya menginstal CLI/file pendukung; driver tetap memerlukan
-`fpc-fingerprint install --yes` (root). `enroll`/`verify` harus dijalankan
+`fpcmon install --yes` (root). `enroll`/`verify` harus dijalankan
 sebagai pengguna biasa, bukan `sudo`.
 
 ## CLI
 
 | Perintah | Fungsi | Root? |
 |---|---|---|
-| `fpc-fingerprint doctor [--json]` | Cek sensor, libfprint/fpcmoh, symlink, shim/dropin, PAM, fprintd, versionlock. Tidak mengubah sistem. | Tidak |
-| `fpc-fingerprint install --yes [--zip PATH] [--keep-workdir]` | Pasang driver Lenovo, shim, udev, drop-in, PAM, lock libfprint, perbaiki symlink. | Ya |
-| `fpc-fingerprint uninstall` | Kembalikan libfprint/PAM/udev, hapus shim/dropin/versionlock. | Ya |
-| `fpc-fingerprint fix-symlink` | Perbaiki `/usr/lib64/libfprint-2.so.2` ke `libfprint-2.so.2.0.0`, restart fprintd. | Ya |
-| `fpc-fingerprint enroll` | Daftarkan sidik jari (`fprintd-enroll`). | Tidak (user) |
-| `fpc-fingerprint verify` | Uji sidik jari terdaftar (`fprintd-verify`). | Tidak (user) |
-| `fpc-fingerprint --version` | Versi CLI. | — |
+| `fpcmon doctor [--json]` | Cek sensor, libfprint/fpcmoh, symlink, shim/dropin, PAM, fprintd, versionlock. Tidak mengubah sistem. | Tidak |
+| `fpcmon install --yes [--zip PATH] [--keep-workdir]` | Pasang driver Lenovo, shim, udev, drop-in, PAM, lock libfprint, perbaiki symlink. | Ya |
+| `fpcmon uninstall` | Kembalikan libfprint/PAM/udev, hapus shim/dropin/versionlock. | Ya |
+| `fpcmon fix-symlink` | Perbaiki `/usr/lib64/libfprint-2.so.2` ke `libfprint-2.so.2.0.0`, restart fprintd. | Ya |
+| `fpcmon repair [--zip PATH]` | Install ulang file + perbaiki symlink setelah update distro merusaknya. | Ya |
+| `fpcmon enroll` | Daftarkan sidik jari (`fprintd-enroll`). | Tidak (user) |
+| `fpcmon verify` | Uji sidik jari terdaftar (`fprintd-verify`). | Tidak (user) |
+| `fpcmon --version` | Versi CLI. | — |
 
 `doctor` keluar 0 bila tidak ada error, 1 bila ada error; peringatan tidak
 menyebabkan exit 1. Format `--json` berguna untuk skrip/monitoring.
@@ -118,7 +119,7 @@ menyebabkan exit 1. Format `--json` berguna untuk skrip/monitoring.
 - `/etc/systemd/system/fprintd.service.d/zz-fpc-compat.conf` — `LD_PRELOAD` shim untuk fprintd
 - `/etc/pam.d/plasmalogin` — baris `pam_fprintd` (asli → `.bak`)
 - `dnf versionlock libfprint`
-- Log: `/var/log/fpc-fingerprint.log`
+- Log: `/var/log/fpcmon.log`
 
 Semua file yang diganti/disimpan diberi suffix `.bak` bila belum ada.
 `uninstall` memulihkan dari `.bak`; bila `.bak` tidak ada, libfprint
@@ -130,8 +131,8 @@ udev tambahan, dan versionlock.
 Setelah instal, sebagai user biasa:
 
 ```bash
-fpc-fingerprint enroll     # ikuti 3 swipe per jari
-fpc-fingerprint verify     # uji sidik jari terdaftar
+fpcmon enroll     # ikuti 3 swipe per jari
+fpcmon verify     # uji sidik jari terdaftar
 ```
 
 Uji login:
@@ -144,7 +145,7 @@ Uji login:
 
 Jika login tidak memakai sidik jari: pastikan baris `pam_fprintd` ada di
 file PAM service yang aktif (`loginctl` menampilkan `Service=`), bukan hanya
-`system-auth`. Jalankan ulang `sudo fpc-fingerprint install --yes` agar
+`system-auth`. Jalankan ulang `sudo fpcmon install --yes` agar
 `/etc/pam.d/plasmalogin` dibuat ulang dari sumber paket. Perhatikan bahwa
 installer memuat ulang fprintd dan meminta konfirmasi; simpan pekerjaan
 sebelum itu.
@@ -152,10 +153,10 @@ sebelum itu.
 ## Troubleshooting
 
 **`No devices available` setelah install**
-1. `fpc-fingerprint doctor` — lihat apakah libfprint memuat `fpcmoh` dan
+1. `fpcmon doctor` — lihat apakah libfprint memuat `fpcmoh` dan
    symlink menunjuk ke `.so.2.0.0`.
-2. `sudo fpc-fingerprint fix-symlink` — perbaiki symlink, restart fprintd.
-3. `sudo fpc-fingerprint install --yes` — pasang ulang dengan engine yang
+2. `sudo fpcmon fix-symlink` — perbaiki symlink, restart fprintd.
+3. `sudo fpcmon install --yes` — pasang ulang dengan engine yang
    sudah memperbaiki symlink.
 4. `journalctl -u fprintd -n 100 --no-pager` dan
    `dmesg | grep -iE 'fpc|fingerprint|10a5'`.
@@ -184,9 +185,19 @@ sebelum itu.
   lalu pasang ulang libfprint distro dan evaluasi shim/PAM. Installer
   versi ini mengunci libfprint agar biner Lenovo tidak tertimpa.
 
+**Setelah update Fedora/dnf besar, fingerprint rusak lagi**
+Update bisa menimpa libfprint atau PAM. Perbaiki sekali jalan:
+```bash
+sudo fpcmon repair            # install ulang file + perbaiki symlink + verifikasi
+fpcmon doctor                 # pastikan semua OK
+```
+Bila unduh Lenovo gagal, tambahkan `--zip /path/to/r1slm02w.zip`. `repair`
+memakai jalur instalasi yang sama (idempoten) dan tidak menyentuh data
+sidik jari di `/var/lib/fprint`.
+
 **Uninstall/rollback**
 ```bash
-sudo fpc-fingerprint uninstall     # driver/PAM/udev/shim/versionlock
+sudo fpcmon uninstall     # driver/PAM/udev/shim/versionlock
 ./uninstall.sh                     # juga menghapus CLI/support di /usr/local
 ```
 Jika install gagal total dan tidak ada `.bak`, `uninstall` mencoba

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================================
-# fpc-engine.sh — engine instal/uninstall/check untuk fpc-fingerprint-fedora
+# fpc-engine.sh — engine instal/uninstall/check untuk fpcmon
 #
 # Sensor: FPC 10a5:9800 (FPC Match-on-Host), umum di ThinkPad E14/E15/IdeaBook.
 # Fedora 45 (uji), KDE Plasma Login (plasmalogin).
@@ -34,7 +34,7 @@ PAM_SRC="/usr/lib/pam.d/plasmalogin"
 PAM_DST="/etc/pam.d/plasmalogin"
 DROPIN_DIR="/etc/systemd/system/fprintd.service.d"
 DROPIN="${DROPIN_DIR}/zz-fpc-compat.conf"
-LOG="/var/log/fpc-fingerprint.log"
+LOG="/var/log/fpcmon.log"
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
@@ -229,7 +229,7 @@ install_files() {
 
   install -d "$DROPIN_DIR"
   cat > "$DROPIN" <<EOF
-# Ditambahkan fpc-fingerprint: libfprint Lenovo butuh simbol libgusb 0.1.0.
+# Ditambahkan fpcmon: libfprint Lenovo butuh simbol libgusb 0.1.0.
 [Service]
 Environment=LD_PRELOAD=${SHIM}
 EOF
@@ -352,8 +352,8 @@ Langkah berikutnya (sebagai pengguna biasa, tanpa sudo):
 Jika ada yang gagal:
   - Log: sudo tail -n 200 ${LOG}
   - fprintd: journalctl -u fprintd -n 100 --no-pager
-  - Cek CLI: fpc-fingerprint doctor
-  - Kembalikan semula: sudo fpc-fingerprint uninstall
+  - Cek CLI: fpcmon doctor
+  - Kembalikan semula: sudo fpcmon uninstall
 EOF
 }
 

@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+"""Entry point CLI fpcmon."""
+
+from fpcmon_pkg.cli import main
+
+raise SystemExit(main())

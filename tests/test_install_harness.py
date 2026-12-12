@@ -166,7 +166,7 @@ def check_install(root: pathlib.Path) -> list[str]:
         errors.append("drop-in systemd tidak benar")
     if not (root / "usr/lib64/libgusb010-compat.so").exists():
         errors.append("shim tidak terpasang")
-    if not (root / "var/log/fpc-fingerprint.log").exists():
+    if not (root / "var/log/fpcmon.log").exists():
         errors.append("log instalasi tidak dibuat")
     return errors
 

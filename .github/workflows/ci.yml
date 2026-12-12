@@ -17,7 +17,7 @@ jobs:
 
       - name: CLI tests
         run: |
-          chmod +x fpc-fingerprint
+          chmod +x fpcmon
           python3 tests/test_cli.py
 
       - name: Installer harness (Fedora only)

@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-FPC = ROOT / "fpc-fingerprint"
+FPC = ROOT / "fpcmon"
 
 
 def run(*args: str) -> subprocess.CompletedProcess[str]:
@@ -18,7 +18,7 @@ def run(*args: str) -> subprocess.CompletedProcess[str]:
 def main() -> int:
     p = run("--help")
     assert p.returncode == 0, p.stderr
-    for cmd in ("doctor", "install", "uninstall", "fix-symlink", "enroll", "verify"):
+    for cmd in ("doctor", "install", "uninstall", "fix-symlink", "enroll", "verify", "repair"):
         assert cmd in p.stdout, f"subcommand tidak ada di help: {cmd}"
 
     p = run("--version")
