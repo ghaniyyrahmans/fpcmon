@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Syntax checks
+        run: |
+          bash -n install.sh uninstall.sh scripts/fpc-engine.sh
+          python3 -m py_compile fpc_fingerprint/*.py tests/*.py
+
+      - name: CLI tests
+        run: |
+          chmod +x fpc-fingerprint
+          python3 tests/test_cli.py
+
+      - name: Installer harness (Fedora only)
+        run: |
+          if grep -q '^ID=fedora' /etc/os-release; then
+            python3 tests/test_install_harness.py
+          else
+            echo "Skipping harness on non-Fedora"
+          fi
