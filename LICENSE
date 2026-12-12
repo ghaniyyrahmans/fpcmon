@@ -20,6 +20,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Catatan: arsip driver resmi Lenovo (r1slm02w.zip) dan libfpcbep.so bersifat
-proprietary dan tidak disertakan dalam repositori ini. Repositori hanya
-memuat kode CLI/engine, shim kompatibilitas libgusb, dan dokumentasi.
+Note: the official Lenovo driver archive (r1slm02w.zip) and libfpcbep.so are
+proprietary and are not included in this repository. The repository only
+contains the CLI/engine code, the libgusb compatibility shim, and
+documentation.

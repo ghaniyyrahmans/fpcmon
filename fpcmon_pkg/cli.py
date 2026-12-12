@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""fpcmon — CLI perbaikan fingerprint FPC 10a5:9800 di Fedora."""
+"""fpcmon — fix the FPC 10a5:9800 fingerprint sensor on Fedora."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ LOG = Path("/var/log/fpcmon.log")
 
 
 def support_dir() -> Path:
-    """Direktori proyek/support yang berisi fpcmon dan driver/."""
+    """Project/support directory that contains fpcmon and driver/."""
     return Path(__file__).resolve().parent.parent
 
 
@@ -51,7 +51,7 @@ def current_user() -> str:
 def require_root(action: str) -> None:
     if os.geteuid() != 0:
         print(
-            f"[ERROR] {action} perlu root. Jalankan: sudo fpcmon {action}",
+            f"[ERROR] {action} requires root. Run: sudo fpcmon {action}",
             file=sys.stderr,
         )
         raise SystemExit(2)
@@ -93,7 +93,7 @@ def check_os() -> dict[str, Any]:
     ident = data.get("ID", "").strip('"')
     level = "ok" if ident == "fedora" else "warning"
     return {
-        "name": "sistem",
+        "name": "system",
         "level": level,
         "detail": os_pretty() + (f" (ID={ident})" if ident else ""),
     }
@@ -110,7 +110,7 @@ def check_sensor() -> dict[str, Any]:
     return {
         "name": "sensor",
         "level": "error",
-        "detail": f"sensor {SENSOR_ID} tidak terdeteksi (cek lsusb, BIOS/UEFI, koneksi USB)",
+        "detail": f"sensor {SENSOR_ID} not detected (check lsusb, BIOS/UEFI, USB connection)",
     }
 
 
@@ -135,20 +135,20 @@ def check_libfprint() -> dict[str, Any]:
         except OSError:
             symlink_ok = False
     elif LIBFPRINT_SYMLINK.exists():
-        symlink_target = "<bukan symlink>"
+        symlink_target = "<not a symlink>"
 
     if not exists:
-        level, detail = "error", f"{LIBFPRINT} tidak ada; jalankan: sudo fpcmon install --yes"
+        level, detail = "error", f"{LIBFPRINT} missing; run: sudo fpcmon install --yes"
     elif not symlink_ok:
         level = "error"
         detail = (
-            f"symlink {LIBFPRINT_SYMLINK} menunjuk ke {symlink_target!r} "
-            f"(resolved: {symlink_resolved or '?'}), bukan {LIBFPRINT}. "
-            "Jalankan: fpcmon fix-symlink"
+            f"symlink {LIBFPRINT_SYMLINK} points to {symlink_target!r} "
+            f"(resolved: {symlink_resolved or '?'}), not {LIBFPRINT}. "
+            "Run: sudo fpcmon fix-symlink"
         )
     elif fpcmoh == 0:
         level = "error"
-        detail = f"{LIBFPRINT} tidak memuat driver fpcmoh (libfprint resmi/upstream); jalankan install"
+        detail = f"{LIBFPRINT} does not contain the fpcmoh driver (stock libfprint); run install"
     else:
         level = "ok"
         detail = (
@@ -164,14 +164,14 @@ def check_dependencies() -> dict[str, Any]:
     missing = [str(path) for path in paths if not path.exists()]
     if missing:
         return {
-            "name": "dependensi",
+            "name": "dependencies",
             "level": "warning",
-            "detail": "belum terpasang: " + ", ".join(missing),
+            "detail": "not installed: " + ", ".join(missing),
         }
     return {
-        "name": "dependensi",
+        "name": "dependencies",
         "level": "ok",
-        "detail": f"{LIBFPCBEP.name}, {SHIM.name}, {DROPIN}, {PAM_FPRINTD_SO.name} terpasang",
+        "detail": f"{LIBFPCBEP.name}, {SHIM.name}, {DROPIN}, {PAM_FPRINTD_SO.name} installed",
     }
 
 
@@ -219,19 +219,19 @@ def check_pam(user: str) -> dict[str, Any]:
         return {
             "name": "PAM login",
             "level": "ok",
-            "detail": "pam_fprintd ada di: " + ", ".join(found),
+            "detail": "pam_fprintd found in: " + ", ".join(found),
         }
 
     system_auth = PAM_SYSTEM_AUTH if pam_has(PAM_SYSTEM_AUTH) else None
-    detail = "pam_fprintd tidak ditemukan di file PAM login"
+    detail = "pam_fprintd not found in any login PAM file"
     if system_auth:
-        detail += f" (tetapi ada di {system_auth}; itu untuk sudo/lock, bukan login)"
+        detail += f" (it is in {system_auth}; that covers sudo/lock, not login)"
     if service:
-        detail += f"; sesi aktif memakai service '{service}'"
+        detail += f"; the active session uses service '{service}'"
     return {
         "name": "PAM login",
         "level": "error",
-        "detail": detail + ". Jalankan: sudo fpcmon install --yes",
+        "detail": detail + ". Run: sudo fpcmon install --yes",
     }
 
 
@@ -244,25 +244,25 @@ def check_fprintd(user: str) -> dict[str, Any]:
     enrolled = ("listing enrolled fingers" in low or "fingerprints for user" in low) and "no fingers enrolled" not in low
 
     if devices_ok and enrolled:
-        level, detail = "ok", f"fprintd {active or '?'}; device terdeteksi; finger sudah terdaftar"
+        level, detail = "ok", f"fprintd {active or '?'}; device detected; finger enrolled"
     elif devices_ok:
-        level, detail = "warning", f"fprintd {active or '?'}; device terdeteksi, tapi belum ada finger terdaftar. Jalankan: fpcmon enroll"
+        level, detail = "warning", f"fprintd {active or '?'}; device detected, but no finger enrolled yet. Run: fpcmon enroll"
     else:
         level = "error"
-        detail = f"fprintd {active or '?'} (enabled: {enabled or '?'}); {out or 'fprintd-list tidak merespons'}"
+        detail = f"fprintd {active or '?'} (enabled: {enabled or '?'}); {out or 'fprintd-list did not respond'}"
 
     return {"name": "fprintd", "level": level, "detail": detail}
 
 
 def check_versionlock() -> dict[str, Any]:
     if not shutil.which("dnf"):
-        return {"name": "versionlock", "level": "warning", "detail": "dnf tidak ditemukan; lewati"}
+        return {"name": "versionlock", "level": "warning", "detail": "dnf not found; skipping"}
     p = run(["dnf", "versionlock", "list"])
     if p.returncode != 0:
         return {
             "name": "versionlock",
             "level": "warning",
-            "detail": "versionlock tidak aktif/tidak ada plugin: " + (p.stderr.strip() or p.stdout.strip()),
+            "detail": "versionlock not active/plugin missing: " + (p.stderr.strip() or p.stdout.strip()),
         }
     locked = any(
         "package name: libfprint" in line.lower() or line.strip().startswith("libfprint")
@@ -271,7 +271,7 @@ def check_versionlock() -> dict[str, Any]:
     return {
         "name": "versionlock",
         "level": "ok" if locked else "warning",
-        "detail": "libfprint dikunci" if locked else "libfprint belum dikunci (dnf bisa menimpa biner ini)",
+        "detail": "libfprint locked" if locked else "libfprint not locked (dnf may overwrite this binary)",
     }
 
 
@@ -299,18 +299,18 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         )
     else:
         print("=== fpcmon doctor ===")
-        print(f"Sistem: {os_pretty()}")
+        print(f"System: {os_pretty()}")
         labels = {"ok": "[ OK ]", "warning": "[WARN]", "error": "[ERROR]"}
         for check in checks:
             print(f"{labels.get(check['level'], '[INFO]')} {check['name']}: {check['detail']}")
         errors = [c for c in checks if c["level"] == "error"]
         warnings = [c for c in checks if c["level"] == "warning"]
         if errors:
-            print(f"\nHasil: MASIH MASAL — {len(errors)} masalah. Jalankan: fpcmon doctor --json untuk detail.")
+            print(f"\nResult: FAILING — {len(errors)} problem(s). Run: fpcmon doctor --json for details.")
         elif warnings:
-            print(f"\nHasil: terdeteksi, dengan {len(warnings)} peringatan.")
+            print(f"\nResult: detected, with {len(warnings)} warning(s).")
         else:
-            print(f"\nHasil: OK — sensor terdeteksi dan siap dipakai ({user}).")
+            print(f"\nResult: OK — sensor detected and ready ({user}).")
 
     return 0 if not any(c["level"] == "error" for c in checks) else 1
 
@@ -319,7 +319,7 @@ def cmd_install(args: argparse.Namespace) -> int:
     require_root("install")
     engine = engine_path()
     if not engine.is_file():
-        print(f"[ERROR] engine tidak ditemukan: {engine}", file=sys.stderr)
+        print(f"[ERROR] engine not found: {engine}", file=sys.stderr)
         return 1
 
     cmd = [str(engine), "install"]
@@ -330,10 +330,10 @@ def cmd_install(args: argparse.Namespace) -> int:
     if args.keep_workdir:
         cmd.append("--keep-workdir")
 
-    print("[INFO] Menjalankan engine instalasi...")
+    print("[INFO] Running install engine...")
     result = subprocess.run(cmd)
     if result.returncode != 0:
-        print(f"[ERROR] Instalasi gagal (exit {result.returncode}). Log: {LOG}", file=sys.stderr)
+        print(f"[ERROR] Install failed (exit {result.returncode}). Log: {LOG}", file=sys.stderr)
     return result.returncode
 
 
@@ -341,11 +341,11 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
     require_root("uninstall")
     engine = engine_path()
     if not engine.is_file():
-        print(f"[ERROR] engine tidak ditemukan: {engine}", file=sys.stderr)
+        print(f"[ERROR] engine not found: {engine}", file=sys.stderr)
         return 1
     result = subprocess.run([str(engine), "uninstall"])
     if result.returncode != 0:
-        print(f"[ERROR] Uninstall gagal (exit {result.returncode}). Log: {LOG}", file=sys.stderr)
+        print(f"[ERROR] Uninstall failed (exit {result.returncode}). Log: {LOG}", file=sys.stderr)
     return result.returncode
 
 
@@ -353,17 +353,17 @@ def cmd_fix_symlink(args: argparse.Namespace) -> int:
     require_root("fix-symlink")
     if not LIBFPRINT.is_file():
         print(
-            f"[ERROR] {LIBFPRINT} tidak ada. Jalankan: sudo fpcmon install --yes",
+            f"[ERROR] {LIBFPRINT} missing. Run: sudo fpcmon install --yes",
             file=sys.stderr,
         )
         return 1
 
     target = LIBFPRINT.name
     if LIBFPRINT_SYMLINK.is_symlink() and os.readlink(LIBFPRINT_SYMLINK) == target:
-        print(f"[OK] symlink {LIBFPRINT_SYMLINK} sudah menunjuk ke {target}")
+        print(f"[ OK ] symlink {LIBFPRINT_SYMLINK} already points to {target}")
     else:
-        current = os.readlink(LIBFPRINT_SYMLINK) if LIBFPRINT_SYMLINK.is_symlink() else "<bukan symlink>"
-        print(f"[INFO] mengarahkan {LIBFPRINT_SYMLINK}: {current} -> {target}")
+        current = os.readlink(LIBFPRINT_SYMLINK) if LIBFPRINT_SYMLINK.is_symlink() else "<not a symlink>"
+        print(f"[INFO] repointing {LIBFPRINT_SYMLINK}: {current} -> {target}")
         subprocess.run(["ln", "-sfn", target, str(LIBFPRINT_SYMLINK)], check=True)
 
     subprocess.run(["systemctl", "restart", "fprintd"], check=False)
@@ -375,67 +375,68 @@ def cmd_fix_symlink(args: argparse.Namespace) -> int:
     print(out)
     if "No devices available" in out:
         print(
-            "[WARN] sensor masih tidak terdeteksi. Cek: fpcmon doctor, "
+            "[WARN] sensor still not detected. Check: fpcmon doctor, "
             f"journalctl -u fprintd -n 100, log {LOG}",
             file=sys.stderr,
         )
         return 1
-    print(f"[OK] sensor terdeteksi oleh libfprint ({user}).")
+    print(f"[ OK ] sensor detected by libfprint ({user}).")
     return 0
 
 
 def cmd_enroll(args: argparse.Namespace) -> int:
     if os.geteuid() == 0:
-        print("[ERROR] jalankan enroll sebagai pengguna biasa, bukan sudo.", file=sys.stderr)
+        print("[ERROR] run enroll as a regular user, not with sudo.", file=sys.stderr)
         return 2
     if not shutil.which("fprintd-enroll"):
-        print("[ERROR] fprintd-enroll tidak ditemukan; pasang fprintd.", file=sys.stderr)
+        print("[ERROR] fprintd-enroll not found; install fprintd first.", file=sys.stderr)
         return 1
     return subprocess.run(["fprintd-enroll", current_user()]).returncode
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
     if os.geteuid() == 0:
-        print("[ERROR] jalankan verify sebagai pengguna biasa, bukan sudo.", file=sys.stderr)
+        print("[ERROR] run verify as a regular user, not with sudo.", file=sys.stderr)
         return 2
     if not shutil.which("fprintd-verify"):
-        print("[ERROR] fprintd-verify tidak ditemukan; pasang fprintd.", file=sys.stderr)
+        print("[ERROR] fprintd-verify not found; install fprintd first.", file=sys.stderr)
         return 1
     return subprocess.run(["fprintd-verify", current_user()]).returncode
 
 
 def cmd_version(args: argparse.Namespace) -> int:
     print(f"{PROGRAM} {VERSION}")
-    print(f"sensor target: {SENSOR_ID}")
+    print(f"target sensor: {SENSOR_ID}")
     print(f"libfprint: {LIBFPRINT}")
     return 0
 
 
 def cmd_repair(args: argparse.Namespace) -> int:
-    """Perbaiki instalasi setelah update distro merusaknya."""
+    """Fix an installation broken by a distro update."""
     require_root("repair")
 
     engine = engine_path()
     if not engine.is_file():
-        print(f"[ERROR] engine tidak ditemukan: {engine}", file=sys.stderr)
+        print(f"[ERROR] engine not found: {engine}", file=sys.stderr)
         return 1
 
-    print("[INFO] Menjalankan repair: install ulang file + perbaiki symlink...")
+    print("[INFO] Running repair: reinstall files + fix symlink...")
     cmd = [str(engine), "install", "--yes"]
     if args.zip:
         cmd += ["--zip", args.zip]
     result = subprocess.run(cmd)
 
     if result.returncode != 0:
-        print(f"[ERROR] repair gagal (exit {result.returncode}). Log: {LOG}", file=sys.stderr)
+        print(f"[ERROR] repair failed (exit {result.returncode}). Log: {LOG}", file=sys.stderr)
         return result.returncode
 
-    # Pastikan symlink lagi (belt and suspenders; engine juga memperbaiki).
+    # Belt and suspenders: make sure the SONAME symlink is right (the engine
+    # also fixes it).
     target = LIBFPRINT.name
     if LIBFPRINT_SYMLINK.is_symlink() and os.readlink(LIBFPRINT_SYMLINK) == target:
-        print(f"[OK] symlink {LIBFPRINT_SYMLINK} benar ({target})")
+        print(f"[ OK ] symlink {LIBFPRINT_SYMLINK} correct ({target})")
     else:
-        print(f"[INFO] memperbaiki symlink {LIBFPRINT_SYMLINK} -> {target}")
+        print(f"[INFO] fixing symlink {LIBFPRINT_SYMLINK} -> {target}")
         subprocess.run(["ln", "-sfn", target, str(LIBFPRINT_SYMLINK)], check=False)
         subprocess.run(["systemctl", "restart", "fprintd"], check=False)
         time.sleep(2)
@@ -446,12 +447,12 @@ def cmd_repair(args: argparse.Namespace) -> int:
     print(out)
     if "No devices available" in out:
         print(
-            "[WARN] sensor masih tidak terdeteksi setelah repair. Cek: fpcmon doctor, "
+            "[WARN] sensor still not detected after repair. Check: fpcmon doctor, "
             f"journalctl -u fprintd -n 100, log {LOG}",
             file=sys.stderr,
         )
         return 1
-    print(f"[OK] repair selesai; sensor terdeteksi ({user}).")
+    print(f"[ OK ] repair finished; sensor detected ({user}).")
     return 0
 
 
@@ -459,17 +460,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog=PROGRAM,
         description=(
-            "Perbaiki dan kelola fingerprint sensor FPC 10a5:9800 di Fedora "
+            "Fix and manage the FPC 10a5:9800 fingerprint sensor on Fedora "
             "(libfprint/fprintd)."
         ),
         epilog=(
-            "contoh:\n"
-            f"  {PROGRAM} doctor                cek status (read-only)\n"
-            f"  sudo {PROGRAM} install --yes    pasang driver + shim + PAM\n"
-            f"  {PROGRAM} enroll                daftarkan sidik jari\n"
-            f"  sudo {PROGRAM} repair           perbaiki setelah update\n"
+            "examples:\n"
+            f"  {PROGRAM} doctor                check status (read-only)\n"
+            f"  sudo {PROGRAM} install --yes    install driver + shim + PAM\n"
+            f"  {PROGRAM} enroll                enroll a finger\n"
+            f"  sudo {PROGRAM} repair           fix after a distro update\n"
             "\n"
-            f"jalankan '{PROGRAM} <command> --help' untuk opsi tiap perintah.\n"
+            f"run '{PROGRAM} <command> --help' for per-command options.\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -481,33 +482,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
-    doctor = sub.add_parser("doctor", help="cek status tanpa mengubah sistem")
-    doctor.add_argument("--json", action="store_true", help="keluarkan JSON untuk skrip")
+    doctor = sub.add_parser("doctor", help="check status without changing anything")
+    doctor.add_argument("--json", action="store_true", help="emit JSON for scripts")
     doctor.set_defaults(func=cmd_doctor)
 
-    install = sub.add_parser("install", help="pasang driver/shim/PAM (perlu root)")
-    install.add_argument("--yes", action="store_true", help="jangan tanya konfirmasi")
-    install.add_argument("--zip", metavar="PATH", help="pakai r1slm02w.zip lokal (jika unduh gagal)")
-    install.add_argument("--keep-workdir", action="store_true", help="simpan direktori kerja sementara")
+    install = sub.add_parser("install", help="install driver/shim/PAM (root)")
+    install.add_argument("--yes", action="store_true", help="do not ask for confirmation")
+    install.add_argument("--zip", metavar="PATH", help="use a local r1slm02w.zip (if download fails)")
+    install.add_argument("--keep-workdir", action="store_true", help="keep the temporary workdir")
     install.set_defaults(func=cmd_install)
 
-    uninstall = sub.add_parser("uninstall", help="kembalikan konfigurasi semula (perlu root)")
+    uninstall = sub.add_parser("uninstall", help="restore the original configuration (root)")
     uninstall.set_defaults(func=cmd_uninstall)
 
-    fix = sub.add_parser("fix-symlink", help="perbaiki symlink /usr/lib64/libfprint-2.so.2 (perlu root)")
+    fix = sub.add_parser("fix-symlink", help="repair the /usr/lib64/libfprint-2.so.2 symlink (root)")
     fix.set_defaults(func=cmd_fix_symlink)
 
-    enroll = sub.add_parser("enroll", help="daftarkan sidik jari (jalankan sebagai user)")
+    enroll = sub.add_parser("enroll", help="enroll a finger (run as regular user)")
     enroll.set_defaults(func=cmd_enroll)
 
-    verify = sub.add_parser("verify", help="uji sidik jari terdaftar (jalankan sebagai user)")
+    verify = sub.add_parser("verify", help="test an enrolled finger (run as regular user)")
     verify.set_defaults(func=cmd_verify)
 
     repair = sub.add_parser(
         "repair",
-        help="perbaiki instalasi setelah update distro merusaknya (perlu root)",
+        help="fix an installation broken by a distro update (root)",
     )
-    repair.add_argument("--zip", metavar="PATH", help="pakai r1slm02w.zip lokal (jika unduh gagal)")
+    repair.add_argument("--zip", metavar="PATH", help="use a local r1slm02w.zip (if download fails)")
     repair.set_defaults(func=cmd_repair)
 
     return parser
@@ -519,7 +520,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except KeyboardInterrupt:
-        print("\nDibatalkan.", file=sys.stderr)
+        print("\nAborted.", file=sys.stderr)
         return 130
 
 

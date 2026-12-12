@@ -1,236 +1,225 @@
 # fpcmon
 
-Perbaikan fingerprint sensor Lenovo **FPC 10a5:9800** (FPC Match-on-Host)
-di Fedora, terutama untuk login KDE Plasma (`plasmalogin`), lock screen,
-dan `sudo`.
+Fix the Lenovo **FPC 10a5:9800** fingerprint sensor (FPC Match-on-Host) on
+Fedora — mainly for KDE Plasma login (`plasmalogin`), lock screen, and
+`sudo`. Works where Windows Hello works but Linux shows `No devices
+available`.
 
-> English summary: this repo fixes an FPC 10a5:9800 fingerprint device on
-> Fedora/KDE Plasma. It installs Lenovo's libfprint/libfpcbep driver package,
-> adds a small libgusb 0.1.0 compatibility shim, configures `pam_fprintd` for
-> plasmalogin, and repairs the `libfprint-2.so.2` SONAME symlink that can
-> still point to the old backup after replacing the library. The proprietary
-> Lenovo archive is downloaded at install time and is not bundled.
+It works with many machines that ship this sensor: ThinkPad E14/E15, some
+IdeaBooks, and other laptops with an FPC Match-on-Host controller. Run
+`fpcmon doctor` on your machine to see if yours matches.
 
-Di Windows/Hello sidik jari biasa dipakai. Di Fedora/libfprint upstream,
-`fprintd-list` sering memberi `No devices available` karena driver
-`fpcmoh` belum ada. Proyek ini memasang biner driver/lib matcher dari paket
-resmi Lenovo, menambah shim kompatibilitas libgusb, memodifikasi PAM
-plasmalogin, dan memastikan symlink libfprint menunjuk ke biner baru.
+## What it does
 
-## Cepat
+1. **fpcmoh driver.** Fedora's libfprint does not support 10a5:9800 yet
+   (the `fpcmoh` driver is not merged upstream). The official Lenovo
+   package (`r1slm02w.zip`) ships libfprint 1.94.4 + `libfpcbep.so` that do
+   support it.
+2. **libgusb shim.** The Lenovo binaries were built against libgusb 0.1.0
+   (`LIBGUSB_0.1.0`) while Fedora 45 provides 0.2.8. A small shim,
+   `libgusb010-compat.so`, forwards the old symbols to the new libgusb; it
+   is loaded only into `fprintd` via a systemd drop-in, not system-wide.
+3. **PAM plasmalogin.** `/etc/pam.d/system-auth` often already has
+   `pam_fprintd` for sudo/lock, but `plasmalogin` uses `password-auth`, so
+   login does not offer fingerprint. The installer adds:
+   ```
+   auth sufficient pam_fprintd.so timeout=10 max-tries=2
+   ```
+   after the first `auth` line and before the `substack password-auth`.
+4. **SONAME symlink.** After `/usr/lib64/libfprint-2.so.2.0.0` is replaced,
+   `/usr/lib64/libfprint-2.so.2` may still point at
+   `libfprint-2.so.2.0.0.bak` (the old library). fprintd loads via the
+   symlink, so it keeps using the old lib and reports
+   `No devices available`. The engine now always fixes the symlink and
+   verifies it.
+5. **Versionlock.** `dnf versionlock add libfprint` keeps updates from
+   overwriting the Lenovo binary.
 
-Syarat: Fedora (uji di 45), KDE Plasma/plasmalogin, sensor 10a5:9800,
-akses sudo, dan internet (atau arsip `r1slm02w.zip` lokal).
+## Quick start
+
+Requirements: Fedora (tested on 45), KDE Plasma/plasmalogin, the 10a5:9800
+sensor, sudo access, and internet (or a local `r1slm02w.zip`).
 
 ```bash
 git clone https://github.com/ghaniyyrahmans/fpcmon.git
 cd fpcmon
 
-sudo ./install.sh                 # pasang CLI + file pendukung
-sudo fpcmon install --yes
-fpcmon enroll            # sebagai user biasa, BUKAN sudo
+sudo ./install.sh                 # install the CLI + support files
+sudo fpcmon install --yes         # install the driver + shim + PAM
+fpcmon enroll                     # as a regular user, NOT sudo
 fpcmon verify
 ```
 
-Setelah itu uji login (logout/login), lock/unlock, dan:
+Then test login (log out/in), lock/unlock, and:
 
 ```bash
 sudo -k && sudo true
 ```
 
-Kalau unduh resmi Lenovo gagal, pakai arsip lokal:
+If the Lenovo download fails, use a local archive:
 
 ```bash
 sudo fpcmon install --yes --zip /path/to/r1slm02w.zip
 ```
 
-Kalau hanya ingin memeriksa status tanpa mengubah apa pun:
+To just check the status without changing anything:
 
 ```bash
 fpcmon doctor
 ```
 
-CLI juga bisa dijalankan langsung dari repo tanpa menginstal:
+The CLI can also be run straight from the repo without installing:
 
 ```bash
 sudo ./fpcmon install --yes
 ./fpcmon enroll
 ```
 
-`install.sh` hanya menginstal CLI/file pendukung; driver tetap memerlukan
-`fpcmon install --yes` (root). `enroll`/`verify` harus dijalankan
-sebagai pengguna biasa, bukan `sudo`.
+`install.sh` only installs the CLI/support files; the driver still needs
+`fpcmon install --yes` (root). `enroll`/`verify` must run as a regular
+user, not `sudo`.
 
 ## CLI
 
-| Perintah | Fungsi | Root? |
+| Command | What it does | Root? |
 |---|---|---|
-| `fpcmon doctor [--json]` | Cek sensor, libfprint/fpcmoh, symlink, shim/dropin, PAM, fprintd, versionlock. Tidak mengubah sistem. | Tidak |
-| `fpcmon install --yes [--zip PATH] [--keep-workdir]` | Pasang driver Lenovo, shim, udev, drop-in, PAM, lock libfprint, perbaiki symlink. | Ya |
-| `fpcmon uninstall` | Kembalikan libfprint/PAM/udev, hapus shim/dropin/versionlock. | Ya |
-| `fpcmon fix-symlink` | Perbaiki `/usr/lib64/libfprint-2.so.2` ke `libfprint-2.so.2.0.0`, restart fprintd. | Ya |
-| `fpcmon repair [--zip PATH]` | Install ulang file + perbaiki symlink setelah update distro merusaknya. | Ya |
-| `fpcmon enroll` | Daftarkan sidik jari (`fprintd-enroll`). | Tidak (user) |
-| `fpcmon verify` | Uji sidik jari terdaftar (`fprintd-verify`). | Tidak (user) |
-| `fpcmon --version` | Versi CLI. | — |
+| `fpcmon doctor [--json]` | Check sensor, libfprint/fpcmoh, symlink, shim/drop-in, PAM, fprintd, versionlock. Read-only. | No |
+| `fpcmon install --yes [--zip PATH] [--keep-workdir]` | Install the Lenovo driver, shim, udev rule, drop-in, PAM; pin libfprint; fix the symlink. | Yes |
+| `fpcmon repair [--zip PATH]` | Reinstall files + fix the symlink after a distro update breaks it. | Yes |
+| `fpcmon uninstall` | Restore libfprint/PAM/udev; remove shim/drop-in/versionlock. | Yes |
+| `fpcmon fix-symlink` | Repair `/usr/lib64/libfprint-2.so.2` to `libfprint-2.so.2.0.0`, restart fprintd. | Yes |
+| `fpcmon enroll` | Enroll a finger (`fprintd-enroll`). | No (user) |
+| `fpcmon verify` | Test an enrolled finger (`fprintd-verify`). | No (user) |
+| `fpcmon -V` | Version. | — |
 
-`doctor` keluar 0 bila tidak ada error, 1 bila ada error; peringatan tidak
-menyebabkan exit 1. Format `--json` berguna untuk skrip/monitoring.
+`doctor` exits 0 when there are no errors and 1 when there are; warnings do
+not affect the exit code. `--json` is for scripts/monitoring.
 
-## Yang diperbaiki dan mengapa
+## What gets installed
 
-1. **Driver fpcmoh.** libfprint Fedora 45 (1.94.100) belum mendukung
-   10a5:9800; driver `fpcmoh` belum merge upstream. Paket resmi Lenovo
-   (`r1slm02w.zip`) memuat libfprint 1.94.4 + `libfpcbep.so` (matcher
-   proprietary FPC) yang sudah mendukung sensor.
-2. **Shim libgusb.** Biner Lenovo dibuild dengan API libgusb 0.1.0
-   (`LIBGUSB_0.1.0`), sedangkan Fedora 45 punya 0.2.8. Tanpa shim, libfprint
-   Lenovo gagal dimuat. `libgusb010-compat.so` hanya meneruskannya ke
-   libgusb 0.2.x; dimuat ke `fprintd` lewat drop-in systemd, bukan ke
-   seluruh sistem.
-3. **PAM plasmalogin.** `/etc/pam.d/system-auth` sering sudah memuat
-   `pam_fprintd` untuk sudo/lock, tetapi `plasmalogin` memakai
-   `password-auth` sehingga login tidak memakai sidik jari. Installer
-   menambahkan:
-   ```
-   auth sufficient pam_fprintd.so timeout=10 max-tries=2
-   ```
-   setelah baris `auth` pertama dan sebelum `substack password-auth`.
-4. **Symlink SONAME.** Setelah `/usr/lib64/libfprint-2.so.2.0.0` diganti,
-   `/usr/lib64/libfprint-2.so.2` bisa masih menunjuk ke
-   `libfprint-2.so.2.0.0.bak` (lib lama). fprintd memakai symlink, bukan
-   file `.so.2.0.0` langsung, sehingga ia tetap memakai lib lama dan
-   melaporkan `No devices available`. Ini bug yang terjadi pada skrip
-   versi awal. Engine sekarang memanggil `fix_libfprint_symlink()` setelah
-   instalasi dan memverifikasi target symlink di `verify_install()`; CLI
-   punya `fix-symlink` untuk memperbaiki cepat.
-5. **Versionlock.** `dnf versionlock add libfprint` mencegah pembaruan
-   dnf menimpa biner Lenovo. Jika Fedora sudah memberi libfprint yang
-   mendukung sensor, hapus kunci lalu pasang ulang libfprint distro sesuai
-   kebutuhan.
-
-## Yang dipasang
-
-- `/usr/lib64/libfprint-2.so.2.0.0` — biner Lenovo (asli → `.bak`)
-- `/usr/lib64/libfprint-2.so.2` — symlink ke `libfprint-2.so.2.0.0`
-- `/usr/lib64/libfpcbep.so` — matcher proprietary FPC (asli → `.bak`)
-- `/usr/lib64/libgusb010-compat.so` — shim kompatibilitas
-- `/etc/udev/rules.d/60-libfprint-2-device-fpc.rules` (asli → `.bak`)
-- `/etc/systemd/system/fprintd.service.d/zz-fpc-compat.conf` — `LD_PRELOAD` shim untuk fprintd
-- `/etc/pam.d/plasmalogin` — baris `pam_fprintd` (asli → `.bak`)
+- `/usr/lib64/libfprint-2.so.2.0.0` — Lenovo binary (original → `.bak`)
+- `/usr/lib64/libfprint-2.so.2` — symlink to `libfprint-2.so.2.0.0`
+- `/usr/lib64/libfpcbep.so` — proprietary FPC matcher (original → `.bak`)
+- `/usr/lib64/libgusb010-compat.so` — compatibility shim
+- `/etc/udev/rules.d/60-libfprint-2-device-fpc.rules` (original → `.bak`)
+- `/etc/systemd/system/fprintd.service.d/zz-fpc-compat.conf` — `LD_PRELOAD` shim for fprintd
+- `/etc/pam.d/plasmalogin` — `pam_fprintd` line (original → `.bak`)
 - `dnf versionlock libfprint`
 - Log: `/var/log/fpcmon.log`
 
-Semua file yang diganti/disimpan diberi suffix `.bak` bila belum ada.
-`uninstall` memulihkan dari `.bak`; bila `.bak` tidak ada, libfprint
-dipasang ulang dari RPM. `uninstall` juga menghapus shim, drop-in, aturan
-udev tambahan, dan versionlock.
+Every replaced file is first copied to a `.bak` (unless one already
+exists). `uninstall` restores from `.bak`; if there is no `.bak`, libfprint
+is reinstalled from the RPM. It also removes the shim, drop-in, udev rule,
+and versionlock.
 
-## Uji
+## Testing
 
-Setelah instal, sebagai user biasa:
+After installing, as a regular user:
 
 ```bash
-fpcmon enroll     # ikuti 3 swipe per jari
-fpcmon verify     # uji sidik jari terdaftar
+fpcmon enroll     # 3 presses per finger
+fpcmon verify     # test the enrolled finger
 ```
 
-Uji login:
+Login tests:
 
-- Logout, lalu login di layar Plasma Login.
-- Jika tidak ada prompt sidik jari, tekan Enter/klik Login lalu tempelkan
-  jari; `pam_fprintd` menunggu 10 detik sebelum meminta password.
-- Coba lock screen dan unlock dengan sidik jari.
-- Coba `sudo -k && sudo true`.
+- Log out, then log in on the Plasma Login screen.
+- If there is no fingerprint prompt, press Enter/click Login then touch the
+  sensor; `pam_fprintd` waits up to 10 seconds before asking for a password.
+- Try the lock screen and unlock with your finger.
+- Try `sudo -k && sudo true`.
 
-Jika login tidak memakai sidik jari: pastikan baris `pam_fprintd` ada di
-file PAM service yang aktif (`loginctl` menampilkan `Service=`), bukan hanya
-`system-auth`. Jalankan ulang `sudo fpcmon install --yes` agar
-`/etc/pam.d/plasmalogin` dibuat ulang dari sumber paket. Perhatikan bahwa
-installer memuat ulang fprintd dan meminta konfirmasi; simpan pekerjaan
-sebelum itu.
+If login does not use fingerprint: make sure the `pam_fprintd` line is in
+the PAM file of the active login service (`loginctl` shows `Service=`), not
+just `system-auth`. Re-run `sudo fpcmon install --yes` so
+`/etc/pam.d/plasmalogin` is regenerated from the package. Note the
+installer restarts fprintd and asks for confirmation; save your work first.
 
 ## Troubleshooting
 
-**`No devices available` setelah install**
-1. `fpcmon doctor` — lihat apakah libfprint memuat `fpcmoh` dan
-   symlink menunjuk ke `.so.2.0.0`.
-2. `sudo fpcmon fix-symlink` — perbaiki symlink, restart fprintd.
-3. `sudo fpcmon install --yes` — pasang ulang dengan engine yang
-   sudah memperbaiki symlink.
-4. `journalctl -u fprintd -n 100 --no-pager` dan
+**`No devices available` after install**
+1. `fpcmon doctor` — check that libfprint has `fpcmoh` and the symlink
+   points at `.so.2.0.0`.
+2. `sudo fpcmon fix-symlink` — fix the symlink, restart fprintd.
+3. `sudo fpcmon install --yes` — reinstall with the engine that fixes the
+   symlink.
+4. `journalctl -u fprintd -n 100 --no-pager` and
    `dmesg | grep -iE 'fpc|fingerprint|10a5'`.
-5. Pastikan sensor terdeteksi: `lsusb | grep 10a5:9800`.
+5. Make sure the sensor is visible: `lsusb | grep 10a5:9800`.
 
-**Enroll gagal**
-- `fprintd-list "$USER"` harus menunjukkan device, bukan `No devices available`.
-- Coba jari lain; pastikan jari bersih dan fusible sensor tidak terhalangi.
-- Lihat log instalasi dan `journalctl -u fprintd`.
-- Jangan flash firmware sembarangan; FW sensor saat ini
-  `27.26.23.18`. Gunakan installer resmi Lenovo bila memang perlu.
+**Enroll fails**
+- `fprintd-list "$USER"` must show a device, not `No devices available`.
+- Try another finger; make sure the finger and sensor are clean and dry.
+- Check the install log and `journalctl -u fprintd`.
+- Do not flash the sensor firmware casually (current FW on the test
+  machine: `27.26.23.18`). Use Lenovo's official installer only if truly
+  needed.
 
-**Login tidak memakai sidik jari**
-- Cek `loginctl` service aktif dan `/etc/pam.d/<service>`.
-- Jalankan ulang installer; itu membuat ulang `/etc/pam.d/plasmalogin`.
-- Beberapa versi Plasma Login tidak menampilkan indikator sidik jari;
-  coba tekan Enter/klik Login lalu swipe.
-- Untuk sudo/lock, pastikan `/etc/pam.d/system-auth` memuat `pam_fprintd`
-  dan `authselect current` menampilkan `with-fingerprint` bila relevan.
-  Installer ini fokus ke login plasmalogin; jangan mengubah PAM lain
-  tanpa backup.
+**Login does not use fingerprint**
+- Check the active session's PAM service (`loginctl`) and
+  `/etc/pam.d/<service>`.
+- Re-run the installer; it regenerates `/etc/pam.d/plasmalogin`.
+- Some Plasma Login versions show no fingerprint indicator; press
+  Enter/click Login, then swipe.
+- For sudo/lock, make sure `/etc/pam.d/system-auth` contains `pam_fprintd`
+  and, where relevant, `authselect current` shows `with-fingerprint`.
+  This installer focuses on plasmalogin; do not edit other PAM files
+  without a backup.
 
-**dnf menimpa libfprint**
-- Cek `dnf versionlock list`; pastikan `libfprint` ada.
-- Jika ingin upgrade libfprint dari Fedora: `sudo dnf versionlock delete libfprint`,
-  lalu pasang ulang libfprint distro dan evaluasi shim/PAM. Installer
-  versi ini mengunci libfprint agar biner Lenovo tidak tertimpa.
-
-**Setelah update Fedora/dnf besar, fingerprint rusak lagi**
-Update bisa menimpa libfprint atau PAM. Perbaiki sekali jalan:
+**A distro update broke fingerprint again**
+Updates can overwrite libfprint or PAM. Fix it in one shot:
 ```bash
-sudo fpcmon repair            # install ulang file + perbaiki symlink + verifikasi
-fpcmon doctor                 # pastikan semua OK
+sudo fpcmon repair            # reinstall files + fix symlink + verify
+fpcmon doctor                 # confirm everything is OK
 ```
-Bila unduh Lenovo gagal, tambahkan `--zip /path/to/r1slm02w.zip`. `repair`
-memakai jalur instalasi yang sama (idempoten) dan tidak menyentuh data
-sidik jari di `/var/lib/fprint`.
+If the Lenovo download fails, add `--zip /path/to/r1slm02w.zip`. `repair`
+uses the same idempotent install path and does not touch fingerprint data
+in `/var/lib/fprint`.
+
+**dnf overwrote libfprint**
+- Check `dnf versionlock list`; make sure `libfprint` is pinned.
+- To upgrade libfprint from Fedora anyway:
+  `sudo dnf versionlock delete libfprint`, reinstall the distro libfprint,
+  and re-evaluate the shim/PAM.
 
 **Uninstall/rollback**
 ```bash
 sudo fpcmon uninstall     # driver/PAM/udev/shim/versionlock
-./uninstall.sh                     # juga menghapus CLI/support di /usr/local
+./uninstall.sh            # also removes the CLI/support from /usr/local
 ```
-Jika install gagal total dan tidak ada `.bak`, `uninstall` mencoba
-memasang ulang libfprint dari RPM. Simpan hasil enroll? Data sidik jari
-ada di `/var/lib/fprint`; uninstall driver tidak selalu menghapusnya, tetapi
-fingerprints lama tidak akan dipakai tanpa libfprint yang mendukungnya.
+If the install failed badly and there is no `.bak`, `uninstall` reinstalls
+libfprint from the RPM. Fingerprint data lives in `/var/lib/fprint`;
+uninstalling the driver does not necessarily delete it, but old prints are
+not usable without a libfprint that supports the sensor.
 
-## Keamanan dan lisensi
+## Safety and licensing
 
-- Proyek ini mengganti library sistem dan memodifikasi PAM. Gunakan di
-  mesin yang bisa direset/backup. Tidak ada jaminan resmi dari Lenovo/Fedora.
-- Arsip resmi Lenovo `r1slm02w.zip` dan `libfpcbep.so` bersifat proprietary
-  dan **tidak disertakan** dalam repositori. Installer mengunduhnya dari
-  URL resmi Lenovo atau memakai `--zip`. Gunakan hanya bila Anda memiliki
-  hak guna terhadap arsip tersebut.
-- Shim `libgusb010-compat.so` dan kode CLI/engine diizinkan MIT; lihat
-  `LICENSE`. Shim bukan driver sidik jari.
-- Jangan pernah memasukkan kredensial, kunci, atau arsip proprietary ke
-  repo publik. `.gitignore` mengabaikan `*.zip`, `*.bak`, dan `*.log`.
+- This project replaces a system library and modifies PAM. Use it on
+  machines you can reset/reinstall. No official endorsement by
+  Lenovo/Fedora.
+- The official Lenovo archive `r1slm02w.zip` and `libfpcbep.so` are
+  proprietary and are **not** included in this repository. The installer
+  downloads them from Lenovo's official URL or uses `--zip`. Use it only
+  if you have the right to use that archive.
+- The `libgusb010-compat.so` shim and the CLI/engine code are MIT-licensed;
+  see `LICENSE`. The shim is not a fingerprint driver.
+- Never commit credentials, keys, or proprietary archives to a public
+  repo. `.gitignore` excludes `*.zip`, `*.bak`, and `*.log`.
 
-## Pengembangan/uji
+## Development / tests
 
 ```bash
 python3 tests/test_cli.py
-python3 tests/test_install_harness.py   # Fedora + unshare -Ur; sandbox, tidak menyentuh sistem
+python3 tests/test_install_harness.py   # Fedora + unshare -Ur; sandbox, does not touch the system
 ```
 
-`tests/test_install_harness.py` membuat root palsu, paket sintetis, dan stub
-`dnf/systemctl/runuser/fprintd-list`, lalu menguji install/uninstall:
-symlink libfprint, backup, PAM, drop-in, shim, dan pemulihan. CI menjalankan
-syntax check, CLI test, dan harness (dilewati di non-Fedora).
+`tests/test_install_harness.py` builds a fake root, a synthetic driver
+package, and stubs for `dnf/systemctl/runuser/fprintd-list`, then tests
+install/uninstall: the libfprint symlink, backups, PAM, the drop-in, the
+shim, and restoration. CI runs syntax checks, the CLI test, and the harness
+(skipped on non-Fedora).
 
-## Lisensi
+## License
 
-Kode CLI/engine/shim: MIT (`LICENSE`). Biner/arsip proprietary Lenovo tidak
-disertakan; lihat catatan pada `LICENSE` dan `driver/README.md`.
+CLI/engine/shim code: MIT (`LICENSE`). Proprietary Lenovo binaries/archives
+are not included; see the notes in `LICENSE` and `driver/README.md`.
