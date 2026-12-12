@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 VERSION = "1.0.0"
+PROGRAM = "fpcmon"
 SENSOR_ID = "10a5:9800"
 
 LIBFPRINT = Path("/usr/lib64/libfprint-2.so.2.0.0")
@@ -404,7 +405,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 
 def cmd_version(args: argparse.Namespace) -> int:
-    print(f"fpcmon {VERSION}")
+    print(f"{PROGRAM} {VERSION}")
     print(f"sensor target: {SENSOR_ID}")
     print(f"libfprint: {LIBFPRINT}")
     return 0
@@ -456,11 +457,29 @@ def cmd_repair(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="fpcmon",
-        description="Perbaiki dan kelola fingerprint sensor FPC 10a5:9800 di Fedora (libfprint/fprintd).",
+        prog=PROGRAM,
+        description=(
+            "Perbaiki dan kelola fingerprint sensor FPC 10a5:9800 di Fedora "
+            "(libfprint/fprintd)."
+        ),
+        epilog=(
+            "contoh:\n"
+            f"  {PROGRAM} doctor                cek status (read-only)\n"
+            f"  sudo {PROGRAM} install --yes    pasang driver + shim + PAM\n"
+            f"  {PROGRAM} enroll                daftarkan sidik jari\n"
+            f"  sudo {PROGRAM} repair           perbaiki setelah update\n"
+            "\n"
+            f"jalankan '{PROGRAM} <command> --help' untuk opsi tiap perintah.\n"
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--version", action="version", version=f"fpcmon {VERSION}")
-    sub = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"{PROGRAM} {VERSION}",
+    )
+    sub = parser.add_subparsers(dest="command", required=True, metavar="<command>")
 
     doctor = sub.add_parser("doctor", help="cek status tanpa mengubah sistem")
     doctor.add_argument("--json", action="store_true", help="keluarkan JSON untuk skrip")
